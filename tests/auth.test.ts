@@ -238,6 +238,43 @@ describe('admin auth', () => {
       .expect(200);
   });
 
+  it('changes the admin password and signs out other sessions', async () => {
+    const registered = await api
+      .post('/auth/admin/register')
+      .set('x-admin-registration-secret', process.env.ADMIN_REGISTRATION_SECRET!)
+      .send(admin)
+      .expect(201);
+    const { accessToken, refreshToken: otherSession } = registered.body.data;
+    const change = (body: object) =>
+      api.post('/auth/admin/change-password').set(bearer(accessToken)).send(body);
+    const strong = 'mango-river-tractor-47';
+
+    await change({ currentPassword: admin.password, newPassword: 'too-short' }).expect(400);
+    const wrong = await change({ currentPassword: 'not-it', newPassword: strong }).expect(400);
+    expect(wrong.body.message).toBe('Current password is incorrect');
+    await change({ currentPassword: admin.password, newPassword: admin.password + 'xx' }).expect(200);
+
+    // The old session is gone, and only the new password signs in
+    await api.post('/auth/refresh').send({ refreshToken: otherSession }).expect(401);
+    await api
+      .post('/auth/admin/login')
+      .send({ email: admin.email, password: admin.password })
+      .expect(401);
+    await api
+      .post('/auth/admin/login')
+      .send({ email: admin.email, password: admin.password + 'xx' })
+      .expect(200);
+  });
+
+  it('does not let a buyer use the admin password change', async () => {
+    const { token } = await createUser();
+    await api
+      .post('/auth/admin/change-password')
+      .set(bearer(token))
+      .send({ currentPassword: 'password123', newPassword: 'mango-river-tractor-47' })
+      .expect(403);
+  });
+
   it('keeps admin routes away from a USER token', async () => {
     const { token } = await createUser();
     await api.get('/orders/admin').set(bearer(token)).expect(403);

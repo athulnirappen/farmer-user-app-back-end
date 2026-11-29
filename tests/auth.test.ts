@@ -90,11 +90,12 @@ describe('buyer email and password auth', () => {
       .post('/auth/user/login')
       .send({ email: 'ravi@example.com', password: 'not-my-password' })
       .expect(401);
+    expect(wrong.body.message).toBe('Incorrect password');
     const unknown = await api
       .post('/auth/user/login')
       .send({ email: 'nobody@example.com', password })
-      .expect(401);
-    expect(unknown.body.message).toBe(wrong.body.message);
+      .expect(404);
+    expect(unknown.body.message).toMatch(/No account found/);
   });
 
   it('does not let an admin in through the buyer login', async () => {

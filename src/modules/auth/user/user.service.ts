@@ -219,8 +219,16 @@ export const loginBuyer = async (input: LoginInput) => {
     found?.passwordHash ?? (await DUMMY_PASSWORD_HASH)
   );
 
-  if (!found || !found.passwordHash || !passwordMatches || found.role !== UserRole.USER || !found.isActive) {
+  // Registering already reveals whether an email is taken, so say plainly when there's no
+  // account rather than leave people retrying a password for an account that doesn't exist
+  if (!found) {
+    throw new AppError('No account found with this email. Create an account to continue.', 404);
+  }
+  if (!found.passwordHash || found.role !== UserRole.USER || !found.isActive) {
     throw new AppError('Invalid email or password', 401);
+  }
+  if (!passwordMatches) {
+    throw new AppError('Incorrect password', 401);
   }
 
   const session = createRefreshTokenMaterial();

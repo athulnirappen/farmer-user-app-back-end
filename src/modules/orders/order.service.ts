@@ -6,6 +6,7 @@ import { recordAdminAction } from '../admin/audit.repository.js';
 import { getCart } from '../cart/cart.service.js';
 import { findAddress, findDefaultAddress } from '../users/address.repository.js';
 import { ORDER_TIME_SLOTS, isKnownTimeSlot } from './order.constants.js';
+import { notifyCancelled, notifyNewOrders, notifyStatusChanged } from './order.notifications.js';
 import {
   cancelOrderAndRestock,
   countOrders,
@@ -128,7 +129,7 @@ const placeCheckout = async (
     });
   }
 
-  return placeOrders({
+  const placed = await placeOrders({
     buyerId,
     lines: [...lines].map(([productId, line]) => ({ productId, ...line })),
     fulfilmentType: details.fulfilmentType,
@@ -138,6 +139,8 @@ const placeCheckout = async (
     address,
     clearCart: options.clearCart,
   });
+  notifyNewOrders(placed.orders);
+  return placed;
 };
 
 export const checkout = (buyerId: string, { items, ...details }: CheckoutInput) =>
@@ -264,6 +267,8 @@ export const cancelOrder = async (orderId: string, user: RequestUser, reason?: s
     );
   }
 
+  notifyCancelled(order, access, reason);
+
   if (access === 'ADMIN') {
     await recordAdminAction({
       actorId: user.id,
@@ -293,5 +298,7 @@ export const updateOrderStatus = async (
     throw new AppError(`Order can't move from ${order.status} to ${status}`, 409);
   }
 
-  return findOrderById(orderId);
+  const updated = await findOrderById(orderId);
+  if (updated) notifyStatusChanged(updated, status);
+  return updated;
 };

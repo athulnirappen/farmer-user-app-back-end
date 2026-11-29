@@ -7,6 +7,7 @@ import orderRouter from '../modules/orders/order.routes.js';
 import cartRouter from '../modules/cart/cart.routes.js';
 import addressRouter from '../modules/users/address.routes.js';
 import profileRouter from '../modules/users/profile.routes.js';
+import pushTokenRouter from '../modules/users/push-token.routes.js';
 import adminRouter from '../modules/admin/admin.routes.js';
 
 const router = Router();
@@ -18,6 +19,7 @@ router.use('/products', productRouter);
 router.use('/orders', orderRouter);
 router.use('/cart', cartRouter);
 router.use('/users/me/addresses', addressRouter);
+router.use('/users/me/push-tokens', pushTokenRouter);
 router.use('/users/me', profileRouter);
 router.use('/admin', adminRouter);
 

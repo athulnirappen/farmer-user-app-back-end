@@ -116,7 +116,17 @@ export const placeOrders = (data: CheckoutData) => {
         data: { stock: { decrement: line.quantity } },
       });
       if (reserved.count !== 1) {
-        throw new AppError(`Only ${product.stock} ${product.unit} of ${product.name} left`, 409);
+        // Someone else may have just bought some, so read what's really left now
+        const { stock } = await tx.product.findUniqueOrThrow({
+          where: { id: product.id },
+          select: { stock: true },
+        });
+        throw new AppError(
+          stock > 0
+            ? `Only ${stock} ${product.unit} of ${product.name} left`
+            : `${product.name} just sold out`,
+          409
+        );
       }
 
       const lineTotal = product.price.mul(line.quantity);

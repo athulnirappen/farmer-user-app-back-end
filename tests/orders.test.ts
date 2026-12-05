@@ -74,6 +74,42 @@ describe('checkout', () => {
     expect(await prisma.order.count()).toBe(0);
   });
 
+  it('sells the last stock to only one of two buyers ordering at the same moment', async () => {
+    const [first, second] = [await createUser(), await createUser()];
+    const farmer = await createFarmer();
+    const category = await createCategory();
+    const product = await createProduct(farmer.farm.id, category.id, { stock: 3 });
+
+    const order = (token: string) =>
+      api
+        .post('/orders')
+        .set(bearer(token))
+        .send({ ...pickup, items: [{ productId: product.id, quantity: 2 }] });
+    const responses = await Promise.all([order(first.token), order(second.token)]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    const refused = responses.find((response) => response.status === 409)!;
+    // The message shows what is really left, not what was there when checkout began
+    expect(refused.body.message).toMatch(/^Only 1 /);
+    expect(await stockOf(product.id)).toBe(1);
+    expect(await prisma.order.count()).toBe(1);
+  });
+
+  it('says a product sold out when another buyer took the last of it', async () => {
+    const [first, second] = [await createUser(), await createUser()];
+    const farmer = await createFarmer();
+    const category = await createCategory();
+    const product = await createProduct(farmer.farm.id, category.id, { stock: 2 });
+
+    await placeOrder(first.token, product.id, 2);
+    const refused = await api
+      .post('/orders')
+      .set(bearer(second.token))
+      .send({ ...pickup, items: [{ productId: product.id, quantity: 1 }] })
+      .expect(409);
+    expect(refused.body.message).toMatch(/just sold out/);
+  });
+
   it('checks out from the cart and empties it', async () => {
     const buyer = await createUser();
     const farmer = await createFarmer();
@@ -126,6 +162,21 @@ describe('cancelling and fulfilling', () => {
 
     await api.post(`/orders/${order.id}/cancel`).set(bearer(buyer.token)).expect(200);
 
+    expect(await stockOf(product.id)).toBe(10);
+  });
+
+  it('puts stock back once when buyer and farmer cancel at the same moment', async () => {
+    const { buyer, farmer, product, order } = await setup();
+
+    const responses = await Promise.all([
+      api.post(`/orders/${order.id}/cancel`).set(bearer(buyer.token)),
+      api
+        .post(`/orders/${order.id}/cancel`)
+        .set(bearer(farmer.token))
+        .send({ reason: 'Out of stock' }),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
     expect(await stockOf(product.id)).toBe(10);
   });
 
